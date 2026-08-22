@@ -557,5 +557,6 @@ anywhere.
 
 # License
 
-MIT, carried forward from the original repository (Copyright (c) 2020 Chaz Reid). See
-[LICENSE](LICENSE).
+This guide is original content (no text, configuration, or diagrams carried over from
+the original OpenVPN-based repository — see the attribution note above) and is licensed
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSE](LICENSE).
