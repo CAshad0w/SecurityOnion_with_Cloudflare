@@ -107,6 +107,19 @@ Cloudflare Tunnel and WARP are **not** layer-2 transports:
 * WARP is a layer-3 (IP) on-ramp; it routes IP packets, not Ethernet frames.
 * There is no tap-style bridging; you cannot `brctl addif` a WARP interface.
 
+> [!note] What about Cloudflare Network Interconnect (CNI)?
+> Cloudflare's own docs list [Network Interconnect](https://developers.cloudflare.com/network-interconnect/)
+> as operating at Layers 1-2, which can sound like an Ethernet-bridging option. It isn't
+> one for this use case: CNI's "Layer 2" is about the *on-ramp* — a private physical
+> cross-connect or a partner circuit (e.g. via Megaport/Console Connect) that gets a
+> router directly into a Cloudflare facility instead of over the public Internet. Once
+> traffic is inside, Magic WAN/Magic Transit still route it as IP (GRE/IPsec tunnels,
+> segmentation only at L3/L4) — CNI does not extend a customer's Ethernet broadcast
+> domain between two sites anywhere on Cloudflare's network. If a Cloudflare engineer
+> mentions "layer 2" support, this CNI on-ramp distinction is almost certainly what
+> they mean, not a `tap`/bridge-equivalent service. (Checked against Cloudflare's
+> current docs as of August 2026.)
+
 So the mirrored-traffic path needs its own encapsulation. **VXLAN** solves this cleanly:
 it wraps layer-2 frames inside UDP/IP packets (default port 4789), and those UDP packets
 ride the Cloudflare private-network path like any other IP traffic. The result is the
