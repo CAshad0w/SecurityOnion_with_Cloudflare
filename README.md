@@ -19,7 +19,7 @@ status: draft
 > [!info] About this repository
 > This repository is based on a fork of
 > [2020-ubuntu-securityonion-openvpn](https://github.com/CAshad0w/2020-ubuntu-securityonion-openvpn),
-> which **is no longer listed under the original owner's GitHub page**. The original
+> which **is no longer listed under the original owner's (@charlesreid1) GitHub page**. The original
 > guide documented a cloud Security Onion IDS sensor fed by monitored hosts over an
 > OpenVPN layer-2 tap bridge (Ubuntu 16.04 era). Since that upstream is no longer
 > available to branch from or contribute back to, this repo stands on its own and
@@ -29,7 +29,11 @@ status: draft
 > Callout blocks below use the `> [!type]` syntax, which renders natively in **both**
 > Obsidian and GitHub.
 
-Updated guide for running a Security Onion IDS sensor in the cloud that receives a copy
+The original repo was extremely helpful with troubleshooting VPN establishment for SecOnion but didn't 
+quite fit my use case. I wanted a way to update the instructions for anyone else looking at using Cloudflare
+along with a way for others to contribute any findings that they may have as this would not be limited to SO. 
+
+This guide has been updated for running a Security Onion IDS sensor in the cloud that receives a copy
 of all traffic from monitored machines — with Cloudflare Zero Trust components
 replacing OpenVPN end to end.
 
