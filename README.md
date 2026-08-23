@@ -45,7 +45,7 @@ replacing OpenVPN end to end.
 * [Prerequisites](#prerequisites)
 * [Server (IDS) Machine Setup](#server-ids-machine-setup)
     * [Base OS and firewall](#base-os-and-firewall)
-    * [Install Security Onion 2.4](#install-security-onion-24)
+    * [Install Security Onion 3.2](#install-security-onion-32)
     * [Install cloudflared and create the tunnel](#install-cloudflared-and-create-the-tunnel)
     * [Route the private network through the tunnel](#route-the-private-network-through-the-tunnel)
     * [Publish the Security Onion web UI (optional)](#publish-the-security-onion-web-ui-optional)
@@ -84,9 +84,10 @@ What changes:
   see the next section).
 
 Server setup:
-* Start with Ubuntu 22.04/24.04 (Security Onion 2.4 supports Ubuntu; the official ISO is
-  Oracle Linux–based — either works)
-* Install and set up Security Onion 2.4
+* Start with **Oracle Linux 9** — Security Onion 3.2 only supports Oracle Linux 9,
+  installed from the ISO. There is no network-install path and no Ubuntu/Debian
+  option (unlike 2.4, where Ubuntu was viable).
+* Install and set up Security Onion 3.2
 * Install `cloudflared`, create a tunnel, and route a private CIDR through it
 * Create a VXLAN receiver interface and hand it to Security Onion as a sniffing interface
 
@@ -165,64 +166,89 @@ Cloudflare pieces used, and what each replaces:
   current limits and which features, e.g. Internal DNS zones or resolver policies, may
   require a paid plan).
 * A Zero Trust **team domain** (e.g. `yourteam.cloudflareaccess.com`).
-* A cloud VM for the IDS. Security Onion 2.4 wants ≥ 4 cores / 12 GB RAM for an
-  evaluation install; more for production. This is much heavier than the 2016-era SO.
-* Ubuntu 22.04 or 24.04 on both machines (commands below assume Ubuntu).
+* A cloud VM for the IDS running **Oracle Linux 9** — Security Onion 3.2's only
+  supported OS (ISO install only; no network install, no Ubuntu/Debian). Minimums:
+  **EVAL** wants 4 cores / 8 GB RAM / 200 GB disk / 2 NICs (lightest option — skips
+  Logstash/Redis); **STANDALONE** wants 4 cores / 24 GB RAM (32 GB+ recommended once
+  you're watching real traffic) / 200 GB disk / 2 NICs. Both are heavier than the
+  2016-era SO, and STANDALONE is well above 2.4's old ~12 GB eval guidance.
+* Ubuntu 22.04 or 24.04 on the **monitored (client)** machine — commands below assume
+  Ubuntu there, since it's independent of Security Onion's OS requirement. The **IDS
+  server** must be Oracle Linux 9, so its commands below use `dnf`/`firewalld` instead
+  of `apt`/`ufw`.
 
 # Server (IDS) Machine Setup
 
 ## Base OS and firewall
 
-Create a nonroot sudo user as in the original guide if your image doesn't have one
-(`adduser <user> && usermod -aG sudo <user>` is the modern Ubuntu way; the
-`wheel`-group dance from the old guide is unnecessary).
+Create a nonroot sudo user if your Oracle Linux 9 image doesn't have one already.
+Oracle Linux uses the `wheel` group for sudo access — the same `wheel`-group step the
+*original* 2016 OpenVPN guide used, and which the 2.4-era Ubuntu rewrite called
+unnecessary. It's back, purely because the base OS changed under Security Onion 3.2:
 
-Firewall: this is the headline improvement. Because `cloudflared` makes **outbound**
+```
+sudo useradd -m <user>
+sudo usermod -aG wheel <user>
+sudo passwd <user>
+```
+
+Firewall: this is the headline improvement, and Oracle Linux's `firewalld` gets you
+the same result Ubuntu's `ufw` did. Because `cloudflared` makes **outbound**
 connections only, you can deny all inbound traffic:
 
 ```
-sudo apt install -y ufw
-sudo ufw --force reset
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
+sudo systemctl enable --now firewalld
+sudo firewall-cmd --set-default-zone=drop
 # Allow VXLAN from the WARP/CGNAT and virtual-network ranges only.
 # WARP clients appear from the CGNAT range 100.96.0.0/12 by default; adjust
 # to the source range you actually see (check with tcpdump once connected).
-sudo ufw allow from 100.64.0.0/10 to any port 4789 proto udp
-sudo ufw --force enable
+sudo firewall-cmd --permanent --zone=drop --add-rich-rule='rule family="ipv4" source address="100.64.0.0/10" port port="4789" protocol="udp" accept'
+sudo firewall-cmd --reload
 ```
+
+(`firewalld`'s zone model only filters *inbound* traffic — there's no `ufw`-style
+"default allow outgoing" line needed, outbound is unrestricted by default.)
 
 > [!warning] Lock yourself out check
 > **No port 22 and no port 1194.** SSH comes in over the tunnel (below). Keep a
 > cloud-console/serial fallback until you've confirmed tunnel SSH works, then remove
 > any temporary SSH allowance.
 
-## Install Security Onion 2.4
+## Install Security Onion 3.2
 
 The 2016-era `ppa:securityonion/stable` + `sosetup` workflow in the original guide is
-long dead. Security Onion 2.4 is installed from the official ISO or via the network
-installation on a supported OS, and is configured with `so-setup`. Follow the current
-official docs at <https://docs.securityonion.net> — in short:
+long dead, and so is 2.4's Ubuntu-friendly install path. Security Onion 3.2 is a
+ground-up rebuild that **only runs on Oracle Linux 9** — no network install, no other
+supported distro. (2.4 is still around in parallel until its EOL on 2026-10-01, but
+3.x is the line to build new deployments on.) Follow the current official docs at
+<https://docs.securityonion.net/en/3/main/installation/> — in short:
 
-1. Install the OS / boot the SO 2.4 ISO.
-2. Run setup, choose an **EVAL** or **STANDALONE** install for this use case.
-3. When asked for the **monitor (sniffing) interface**, you will eventually give it the
-   VXLAN-facing interface created below. If you install SO before creating `vxlan0`,
-   you can add/adjust the sniffing interface afterward with `so-setup` re-run or by
-   editing the sensor config per the SO docs.
-4. When asked which IPs may access the web UI, allow the WARP/CGNAT source range
+1. Download and verify the Security Onion 3.2 ISO, then boot it on the VM. If you'd
+   rather not hand-roll the Oracle Linux ISO boot, Cloudflare-independent official
+   cloud marketplace images (AWS/Azure/GCP) are documented alongside the ISO path.
+2. Setup normally launches automatically on first login; if it doesn't, run it
+   manually: `sudo SecurityOnion/setup/so-setup iso`.
+3. Choose an **EVAL** (4 cores / 8 GB RAM minimum — lightest option, skips
+   Logstash/Redis) or **STANDALONE** (4 cores / 24 GB RAM minimum, 32 GB+
+   recommended) install for this use case.
+4. When asked for the **monitor (sniffing) interface**, you will eventually give it
+   the VXLAN-facing interface created below. If you install SO before creating
+   `vxlan0`, add it afterward with `so-monitor-add`, which attaches interfaces to
+   `bond0` for sniffing — note that the official cloud marketplace images sniff
+   interfaces directly instead of using `bond0`, so the exact step depends on which
+   install path you took.
+5. When asked which IPs may access the web UI, allow the WARP/CGNAT source range
    (e.g. `100.64.0.0/10`) or the tunnel's virtual network range, since all management
    access arrives via Cloudflare.
 
 ## Install cloudflared and create the tunnel
 
-Install `cloudflared` from Cloudflare's package repo:
+Install `cloudflared` from Cloudflare's package repo (Oracle Linux 9 uses `dnf`, not
+`apt`):
 
 ```
-sudo mkdir -p --mode=0755 /usr/share/keyrings
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" | sudo tee /etc/apt/sources.list.d/cloudflared.list
-sudo apt update && sudo apt install -y cloudflared
+sudo dnf config-manager --add-repo https://pkg.cloudflare.com/cloudflared.repo
+sudo dnf install -y cloudflared
 ```
 
 Create the tunnel. The dashboard flow (Zero Trust → Networks → Tunnels → Create a
