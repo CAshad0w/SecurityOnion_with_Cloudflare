@@ -1,41 +1,39 @@
----
-title: Security Onion IDS over Cloudflare Zero Trust
-aliases:
-  - SO Cloudflare Guide
-  - securityonion-cloudflare
-tags:
-  - security-onion
-  - cloudflare
-  - zero-trust
-  - cloudflared
-  - warp
-  - vxlan
-  - homelab
-status: draft
----
+# Security Onion over Cloudflare Zero Trust
 
-# Security Onion Updated for Zero Trust (Cloudflare)
+A lab guide for sending mirrored network traffic to a remote Security Onion
+sensor using Cloudflare Tunnel, WARP, and VXLAN.
 
-> [!info] About this repository
-> This repository is based on a fork of
-> [2020-ubuntu-securityonion-openvpn](https://github.com/CAshad0w/2020-ubuntu-securityonion-openvpn),
-> which **is no longer listed under the original owner's (@charlesreid1) GitHub page**. The original
-> guide documented a cloud Security Onion IDS sensor fed by monitored hosts over an
-> OpenVPN layer-2 tap bridge (Ubuntu 16.04 era). Since that upstream is no longer
-> available to branch from or contribute back to, this repo stands on its own and
-> carries the same idea forward with **Cloudflare Tunnel (cloudflared), WARP, and
-> Cloudflare Internal DNS (`.internal`)** replacing the original OpenVPN-based design.
->
-> Callout blocks below use the `> [!type]` syntax, which renders natively in **both**
-> Obsidian and GitHub.
+## Why this design
 
-The original repo was extremely helpful with troubleshooting VPN establishment for SecOnion but didn't 
-quite fit my use case. I wanted a way to update the instructions for anyone else looking at using Cloudflare
-along with a way for others to contribute any findings that they may have as this would not be limited to SO. 
+The original guide used an OpenVPN TAP bridge to carry mirrored Ethernet
+frames to the sensor. Cloudflare Tunnel and WARP provide a routed IP path.
+This design uses VXLAN to carry those Ethernet frames over that path.
 
-This guide has been updated for running a Security Onion IDS sensor in the cloud that receives a copy
-of all traffic from monitored machines — with Cloudflare Zero Trust components
-replacing OpenVPN end to end.
+## Lab status
+
+**Draft.** See [Testing](#testing) for the end-to-end checks.
+
+# Architecture
+
+```
+ MONITORED MACHINE                         CLOUDFLARE EDGE                    IDS SERVER
+┌───────────────────────────┐          ┌─────────────────────┐        ┌───────────────────────────┐
+│ eth0 (monitored traffic)  │          │  Zero Trust org     │        │ cloudflared (outbound     │
+│   │ daemonlogger mirror   │          │  Gateway resolver   │        │  only, no open ports)     │
+│   ▼                       │  WARP    │  .internal DNS      │ tunnel │   │                       │
+│ vxlan0 ── UDP 4789 ───────┼──────────┼─────────────────────┼────────┼──►vxlan0                  │
+│ (L2 frames in UDP)        │ (L3 path │  Access policies    │ (QUIC) │   │                       │
+│                           │  via     │                     │        │   ▼                       │
+│ WARP client               │  edge)   │                     │        │ Security Onion sniffs     │
+│ (enrolled in ZT org)      │          │                     │        │ vxlan0 (or br0+vxlan0)    │
+└───────────────────────────┘          └─────────────────────┘        └───────────────────────────┘
+```
+
+* Management plane (SSH, Security Onion web UI): reachable only via the tunnel /
+  Access, addressed as `ids.yourteam.internal`.
+* Data plane (mirrored packets): VXLAN UDP between the client and the IDS server's
+  private IP, routed over the Cloudflare private network.
+
 
 # Table of Contents
 
@@ -138,26 +136,7 @@ Cloudflare pieces used, and what each replaces:
 | Zero Trust Access policies + device posture | `tls-auth` static key + client certificates |
 | VXLAN over the WARP/tunnel private network | OpenVPN `dev tap` + `br0` bridge |
 
-# Architecture
 
-```
- MONITORED MACHINE                         CLOUDFLARE EDGE                    IDS SERVER
-┌───────────────────────────┐          ┌─────────────────────┐        ┌───────────────────────────┐
-│ eth0 (monitored traffic)  │          │  Zero Trust org     │        │ cloudflared (outbound     │
-│   │ daemonlogger mirror   │          │  Gateway resolver   │        │  only, no open ports)     │
-│   ▼                       │  WARP    │  .internal DNS      │ tunnel │   │                       │
-│ vxlan0 ── UDP 4789 ───────┼──────────┼─────────────────────┼────────┼──►vxlan0                  │
-│ (L2 frames in UDP)        │ (L3 path │  Access policies    │ (QUIC) │   │                       │
-│                           │  via     │                     │        │   ▼                       │
-│ WARP client               │  edge)   │                     │        │ Security Onion sniffs     │
-│ (enrolled in ZT org)      │          │                     │        │ vxlan0 (or br0+vxlan0)    │
-└───────────────────────────┘          └─────────────────────┘        └───────────────────────────┘
-```
-
-* Management plane (SSH, Security Onion web UI): reachable only via the tunnel /
-  Access, addressed as `ids.yourteam.internal`.
-* Data plane (mirrored packets): VXLAN UDP between the client and the IDS server's
-  private IP, routed over the Cloudflare private network.
 
 # Prerequisites
 
@@ -580,6 +559,30 @@ anywhere.
 | DNS for clients | `push "dhcp-option DNS 8.8.8.8"` | Gateway resolver + Internal DNS / resolver policies |
 | Revoking a client | Rebuild CRL, restart OpenVPN | Revoke device/user in dashboard, instant |
 | Failure of transport software | You patch OpenVPN/EasyRSA | Cloudflare runs the edge; you patch cloudflared/warp |
+
+
+# Security Onion Updated for Zero Trust (Cloudflare)
+
+> [!info] About this repository
+> This repository is based on a fork of
+> [2020-ubuntu-securityonion-openvpn](https://github.com/CAshad0w/2020-ubuntu-securityonion-openvpn),
+> which **is no longer listed under the original owner's (@charlesreid1) GitHub page**. The original
+> guide documented a cloud Security Onion IDS sensor fed by monitored hosts over an
+> OpenVPN layer-2 tap bridge (Ubuntu 16.04 era). Since that upstream is no longer
+> available to branch from or contribute back to, this repo stands on its own and
+> carries the same idea forward with **Cloudflare Tunnel (cloudflared), WARP, and
+> Cloudflare Internal DNS (`.internal`)** replacing the original OpenVPN-based design.
+>
+> Callout blocks below use the `> [!type]` syntax, which renders natively in **both**
+> Obsidian and GitHub.
+
+The original repo was extremely helpful with troubleshooting VPN establishment for SecOnion but didn't 
+quite fit my use case. I wanted a way to update the instructions for anyone else looking at using Cloudflare
+along with a way for others to contribute any findings that they may have as this would not be limited to SO. 
+
+This guide has been updated for running a Security Onion IDS sensor in the cloud that receives a copy
+of all traffic from monitored machines — with Cloudflare Zero Trust components
+replacing OpenVPN end to end.
 
 # License
 
