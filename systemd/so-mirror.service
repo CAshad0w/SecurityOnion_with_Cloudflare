@@ -1,0 +1,13 @@
+[Unit]
+Description=Dedicated remote packet mirror
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/so-mirror start
+ExecStop=/usr/local/libexec/so-mirror stop
+
+[Install]
+WantedBy=multi-user.target
