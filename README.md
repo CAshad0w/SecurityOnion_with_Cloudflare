@@ -1,32 +1,16 @@
 # Security Onion over Cloudflare Zero Trust
 
-Experimental remote Ethernet mirroring for Security Onion, Zeek and Suricata using Linux VXLAN over a private routed transport.
-
-**Status: draft reference implementation.** Cloudflare and Security Onion end-to-end compatibility is not yet verified. Do not deploy on production networks before validation.
-
-## Architecture
+Experimental lightweight remote network monitoring, modernizing the original OpenVPN design. One Linux laptop, an authorized TAP/SPAN, and an existing Security Onion server. No additional collector hardware required for the default profile.
 
 ```
-Authorized TAP/SPAN -> Linux sender (dedicated capture NIC)
-                      -> VXLAN UDP over private routed network
-                      -> Linux collector -> dedicated sensor NIC
-                      -> Security Onion
-Analyst -> Cloudflare Access/private routing -> management NIC
+TAP/SPAN -> laptop capture Ethernet (no IP)
+         -> tc ingress mirror -> VXLAN -> Cloudflare private transport
+         -> Security Onion host: so-vxlan -> monitoring stack
+Laptop Wi-Fi or USB Ethernet: management and transport uplink
 ```
 
-Use Cloudflare Mesh or a validated WARP/private Tunnel UDP path. Keep capture and transport interfaces separate. No public VXLAN listener or public management ports are required. The collector must not forward captured traffic into production networks.
+**Experimental:** direct Security Onion integration and Cloudflare transport require live validation. See [portable deployment](docs/portable.md) first. The [isolated collector](docs/deployment.md) remains optional. Use [validation](docs/validation.md) before enabling at boot. Never expose VXLAN publicly.
 
-## Quick start
+Install with sudo bash scripts/install.sh; configure /etc/so-mirror.conf (root:root 0600) using config/so-mirror.example.conf. Start receiver before sender. Cloudflare provisioning is manual.
 
-1. Read [deployment and security requirements](docs/deployment.md).
-2. Establish private connectivity independently of this project.
-3. Copy the example configuration to /etc/so-mirror.conf on each dedicated Linux host, edit it, and protect it with root ownership and mode 0600.
-4. Run `sudo bash scripts/install.sh` from the repository on each host.
-5. Start the collector first, then the sender with `sudo systemctl start so-mirror`.
-6. Run the [validation checklist](docs/validation.md) before enabling at boot with `sudo systemctl enable so-mirror`.
-
-Initial scope: IPv4 underlay, one dedicated receive-only TAP/SPAN capture interface per sender, one point-to-point VXLAN feed per collector. Endpoint self-mirroring, shared collectors and automatic Cloudflare provisioning are deferred until tested.
-
-## History and license
-
-The [original experimental guide](docs/legacy-guide.md) is preserved for reference, not deployment. This project builds on the concept documented in [2020-ubuntu-securityonion-openvpn](https://github.com/CAshad0w/2020-ubuntu-securityonion-openvpn), originally by charlesreid1. Existing CC BY 4.0 license retained; separate software licensing remains a maintainer decision.
+The [original guide](docs/legacy-guide.md) is preserved. Based on [2020-ubuntu-securityonion-openvpn](https://github.com/CAshad0w/2020-ubuntu-securityonion-openvpn), originally by charlesreid1. Existing CC BY 4.0 license retained.
