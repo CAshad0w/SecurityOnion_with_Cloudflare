@@ -1,0 +1,11 @@
+# Portable profile (experimental)
+
+One Linux laptop and an existing remote IDS. No additional physical appliances required. Use a Cloudflare One Client on the laptop and Mesh on the receiving host or co-located VM. Mesh is preferred over Tunnel for sustained UDP: https://developers.cloudflare.com/mesh/choose-a-connector/ . Enroll and configure private routing independently; allow only authorized peers on UDP 4789. Do not expose VXLAN publicly.
+
+Initial single-NIC implementation intentionally mirrors only IPv4 traffic to/from one explicitly authorized local peer. It does not capture all endpoint traffic, VLANs, IPv6 or other devices' switched unicast traffic. Use a local test peer excluded from WARP routing and verify it is not a Cloudflare transport/orchestration endpoint. Never use a matchall filter on the physical uplink. Verify capture interface and WARP virtual interface names and assigned addresses with ip link and ip addr. Verify routes to the monitored peer and receiver separately.
+
+Copy config/portable.example.conf to /etc/so-portable.conf, edit, chown root:root and chmod 600. Start with sudo bash scripts/portable.sh start; inspect status; stop with sudo bash scripts/portable.sh stop. The script leaves an empty clsact qdisc if it created one, to avoid removing unrelated filters. Do not run alongside another owner of priority 49100. Do not enable unattended startup until tested.
+
+Receiver: use existing isolated collector in a co-located Linux VM with a dedicated virtual link to Security Onion, or experimentally create a VXLAN interface directly on a lab IDS host using the reverse local/remote addresses and matching VNI. Direct IDS integration is not validated; follow vendor-supported monitoring interface configuration and do not overwrite managed networking. For a dedicated SPAN capture NIC use the isolated sender instead.
+
+Validation: compare local and received PCAPs, check transport traffic is absent from mirrored frames, verify no growth after stopping test traffic, test MTU and WARP reconnect, and confirm stop leaves unrelated filters intact. No live tests have been performed. Full endpoint capture with safe exclusion and robust recovery remains future work.
